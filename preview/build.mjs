@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../',import.meta.url);
 const read = file => readFileSync(new URL(file,root),'utf8');
+const icon = 'data:image/svg+xml;base64,' + Buffer.from(read('favicon.svg')).toString('base64');
 
 function modules(entry) {
   const sources = new Map();
@@ -36,6 +37,7 @@ function modules(entry) {
 }
 
 const html = read('preview/index.html')
+  .replace('../favicon.svg', icon)
   .replace('<link rel="stylesheet" href="./style.css">',()=>'<style>'+read('preview/style.css')+'</style>')
   .replace(/\.\/thumbs\/([a-z]+\.jpg)/g,(_,file)=>{
     const data=readFileSync(new URL('preview/thumbs/'+file,root));
@@ -48,6 +50,7 @@ console.log(fileURLToPath(out));
 
 // 試作の村も同じモジュールから生成する。ネット接続が不要なようにフォントは端末標準を使う。
 const game=read('index.html')
+  .replace('./favicon.svg', icon)
   .replace(/^<meta name="claude:search".*\n/gm,'')
   .replace(/^<link .*https:\/\/fonts\..*\n/gm,'')
   .replace('<link rel="stylesheet" href="css/style.css">',()=>'<style>'+read('css/style.css')+'</style>')
