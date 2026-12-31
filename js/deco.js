@@ -206,7 +206,9 @@ export class Deco {
 
   /** 出す。いま見ているあたりの、空いているところへ */
   add(k, like, {swap=false, contents=[]}={}) {
-    const H = this.home, D = CATALOG[k]; if (!swap&&!this.room(1+contents.length)) return; const dup = D.max && [...H.items.values()].find(q => q.k === k); if (dup) { this.level(dup.f); this.select(dup); this.c.say(`${D.name}は、ひとつだけ置けます`); return; } this.mark();
+    const H = this.home, D = CATALOG[k];
+    if(D.cat==='craft'&&!this.c.woodshop.available(k))return;
+    if (!swap&&!this.room(1+contents.length)) return; const dup = D.max && [...H.items.values()].find(q => q.k === k); if (dup) { this.level(dup.f); this.select(dup); this.c.say(`${D.name}は、ひとつだけ置けます`); return; } this.mark();
     if(this.focused && D.place==='floor')this.wide();
     const it = { i: swap?like.i:H.n++, k, f: this.f, x: this.to.x, z: this.to.z, r: 0, c: like ? [...like.c] : D.colors.map(q => q[1]) }, R = Math.hypot(D.size[0], D.size[1]) / 2 * 0.8, near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     if(k==='storycase' && !like)it.r=Math.round(this.to.yaw*2/PI)*PI/2;
@@ -222,7 +224,7 @@ export class Deco {
       const L = SIDES.map((S, i) => i).filter(i => H.seen(i)); let best = null; it.y = D.y ?? 1.2;
       for (const i of L) { const S = SIDES[i], m = (S.ax === 'x' ? IX : IZ) - D.size[0] / 2, win = WINDOWS.filter(q => q.s === i && q.f === this.f && !q.arch), others = [...H.items.values()].filter(q => q.f === this.f && q.w === i); for (let p = -m; p <= m + 0.001; p += 0.08) { const y0 = it.y, y1 = y0 + D.size[2], hit = o => others.reduce((a, q) => a + (Math.abs(q[S.ax] - p) < (CATALOG[q.k].size[0] + D.size[0]) / 2 && q.y < y1 && q.y + CATALOG[q.k].size[2] > y0 ? 1 : 0), 0); let sc = hit() * 3 + near([S.ax === 'x' ? p : S.x, S.ax === 'x' ? S.z : p], [it.x, it.z]) * 0.2; const w = win.reduce((a, q) => Math.min(a, Math.abs(q.p - p)), 9), over = win.some(q => Math.abs(q.p - p) < (q.w + D.size[0]) / 2 && q.y - FLOOR[this.f] < y1); sc += D.snap === 'window' ? (w < 0.05 ? 0 : 4) : over ? 2 : 0; if (!best || sc < best.sc) best = { sc, i, p, a: S.ax }; } }
       it.w = best.i; it.x = it.z = 0; it[best.a] = best.p;
-    } else if(D.art) {
+    } else if(D.art||(D.cat==='craft'&&D.place==='top')) {
       this.artSurface(it);
     } else if (D.place === 'top') {
       let best = null; const cx = it.x, cz = it.z; for (const q of H.items.values()) { if (q.f !== this.f || !H.live.get(q.i)?.g.visible) continue; const P = H.pose(q), kids = H.kids(q.i); for (const [j, t] of (CATALOG[q.k].tops || []).entries()) { if (t.h) continue; for (let a = 0; a < 9; a++) { const x = t.x + (a % 3 - 1) * t.w * 0.3, z = t.z + (Math.floor(a / 3) - 1) * t.d * 0.28; if (kids.some(o => o.t === j && Math.hypot(o.x - x, o.z - z) < R + Math.hypot(...CATALOG[o.k].size.slice(0, 2)) * 0.36)) continue; const X = P.x + x * Math.cos(P.r) + z * Math.sin(P.r), Z = P.z - x * Math.sin(P.r) + z * Math.cos(P.r), sc = near([X, Z], [cx, cz]) + (CATALOG[q.k].cat === 'table' || CATALOG[q.k].cat === 'kitchen' ? 0 : 0.8) + (R * 2 > Math.max(t.w, t.d) + 0.1 ? 5 : 0); if (!best || sc < best.sc) best = { sc, q, j, x, z, r: P.r }; } } }
@@ -236,7 +238,7 @@ export class Deco {
     }
     H.sync(); this.stage(); this.select(it);
     if(contents.length)this.tip('「棚に寄る」で、小物をひとつずつ動かせます。棚を動かすと小物も一緒に移動します');
-    else if(D.art && !it.on && D.place==='top')this.tip('いったん床に置きました。つまんで棚や机の上に動かせます');
+    else if((D.art||D.cat==='craft') && !it.on && D.place==='top')this.tip('いったん床に置きました。つまんで棚や机の上に動かせます');
     this.c.sound.fx('put'); this.changed();
   }
 
@@ -290,7 +292,7 @@ export class Deco {
       $('dMount').hidden=!D.mount;
       $('dMount').textContent=D.place==='wall'?'台にのせる':'壁に掛ける';
       $('dColor').hidden=!D.colors.length||!!(D.mount&&D.place==='wall');
-      $('dCopy').hidden=!!D.max;
+      $('dCopy').hidden=!!D.max||D.cat==='craft';
     }
   }
   openPaint(j) {
@@ -312,11 +314,12 @@ export class Deco {
       return b;
     };
     for(const [k,n] of CATS)tabs.append(tab(k,n));
-    for(const [id,n] of [['ehon','絵本の旅'],['hoshi','星のアトリエ'],['dolls','飾り人形']])line.append(tab(id,n));
+    for(const [id,n] of [['ehon','絵本の旅'],['hoshi','星のアトリエ'],['dolls','飾り人形'],['craft','手作り']])line.append(tab(id,n));
     header.append(tabs,line);
     const body=$('sheetBody'),quiet=!$('sheet').hidden && this.c.kind==='shelf';
     const left=quiet?body.querySelector('.chips').scrollLeft:0;
     const nodes=[header];
+    if(cat==='craft')nodes.push(el('p','dim','石橋の先の木工所で作った分だけ飾れます。しまうと、またここから出せます。'));
     const special=['ehon','hoshi','dolls'].includes(cat);
     if(special){
       const preset=el('button','displayPreset');
@@ -330,6 +333,11 @@ export class Deco {
       i.alt='';
       if(this.icons[k])i.src=this.icons[k];else wait.push([k,i]);
       b.append(i,el('span','',D.name));
+      if(D.cat==='craft'){
+        const n=this.c.woodshop.available(k);
+        b.disabled=!n;
+        b.append(el('small','',n?`あと ${n} 点`:this.c.woodshop.made[k]?'飾っています':`木工所で作る　木材 ×${D.cost}`));
+      }
       if(D.art){
         const type=D.place==='wall'?'壁かざり':D.mount?'台・壁':D.light?'あかり':'置きもの';
         b.append(el('small','',(/^[A-Z]\d\d$/.test(D.art)?D.art+'　':'')+type));

@@ -11,6 +11,7 @@
 //   つけ足せるもの: tops=上に物を置ける面 / seats=座れる場所 / light=灯り / use='cook'|'coffee'|'sleep'|'pet'|'fire' / solid:false=通り抜けられる
 import * as THREE from '../vendor/three/three.module.min.js';
 import { Kit, lathe, blob, chamferBox, patch, geom, smoothNormals, archPlate } from './kit.js';
+import { woodcraft } from './models/woodcraft.js';
 import { noise3, clamp, lerp } from './rand.js';
 
 const PI = Math.PI, TAU = PI * 2, _c = new THREE.Color(), _d = new THREE.Color();
@@ -70,6 +71,7 @@ const cordC = '#4a4540';
 
 // ---- カタログ ------------------------------------------------------------------
 export const CATALOG = {
+  ...woodcraft,
   // == いす・ソファ ==
   sofa: { name: 'ふかふかソファ', cat: 'seat', place: 'floor', size: [1.5, 0.76, 0.78], colors: [['布', '#efe3cc'], ['脚', '#8a5e3c']], seats: [[-0.29, 0.40, 0.08], [0.29, 0.40, 0.08]], tops: [{ y: 0.405, x: 0, z: 0.10, w: 1.14, d: 0.46 }],
     build(k, c) { k.add(soft(1.46, 0.24, 0.70), 0, 0.10, 0, c[0], 'felt', { j: 0.01 }); k.add(soft(1.40, 0.56, 0.24, { puff: 0.2 }), 0, 0.22, -0.25, sh(c[0], 0.97), 'felt', { r: [-0.10, 0, 0], j: 0.01 }); for (const s of [-1, 1]) { k.add(soft(0.21, 0.42, 0.70, { puff: 0.5 }), s * 0.64, 0.14, 0.01, sh(c[0], 0.98), 'felt', { j: 0.01 }); k.add(soft(0.56, 0.17, 0.56), s * 0.285, 0.255, 0.06, sh(c[0], 1.04), 'felt', { j: 0.015 }); k.add(soft(0.52, 0.36, 0.17, { puff: 0.6 }), s * 0.285, 0.39, -0.14, sh(c[0], 1.03), 'felt', { r: [-0.22, 0, 0], j: 0.015 }); for (const z of [-0.28, 0.28]) k.cyl(s * 0.62, 0, z, 0.022, 0.032, 0.12, c[1]); } } },

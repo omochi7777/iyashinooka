@@ -195,6 +195,7 @@ export class Flora {
     });
     this.w.terrain.stamp(x, z, h * 0.3, 0.45, 0.3, 0.4);
     if (h > 0.6) this.w.solid(x, z, h * 0.18);
+    (this.w.mushrooms ||= []).push({x,y,z,h,id:o.glow?'glowcap':cap==='#d8432c'||cap==='#e6a07a'?'redcap':'honeycap'});
   }
 
   /** 地区ごとに分けて、視界の外を描かず、遠くは葉の枚数を減らす */

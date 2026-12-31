@@ -5,6 +5,9 @@ import { Steam, Bits, Marker, Hands } from './fx.js';
 import { Field, FIRST } from './field.js';
 import { Fishing } from './fishing.js';
 import { Kitchen, Coffee } from './cook.js';
+import { Woodshop } from './woodshop.js';
+import { Study } from './study.js';
+import { materials } from './botany.js';
 import { Home } from './home.js';
 import { portraits } from './models/portraits.js';
 import { Deco } from './deco.js';
@@ -12,24 +15,28 @@ import { clamp, smooth } from './rand.js';
 
 const $ = id => document.getElementById(id), HOUR = 75; // 村の 1 時間 = 75 秒
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const nameOf = id => (CROPS[id] || FISH[id] || DISHES[id] || { fish: { name: 'さかな' } }[id]).name;
+const timber = { name: '木材' };
+const nameOf = id => (CROPS[id] || FISH[id] || DISHES[id] || materials[id] || { timber, fish: { name: 'さかな' } }[id]).name;
 
 export class Slow {
   constructor({ scene, world, mats, vil, player, sound, water, post, store, clock, view }) {
     Object.assign(this, { scene, world, mats, player, sound, water, post, store, clock }); // clock.hour: 村の時刻
     this.goods = new Goods(mats, world.models); this.inv = {}; this.book = { fish: {}, dish: {}, cup: 0 }; this.tips = {}; this.mode = null; this.acc = 0; this.flying = []; this.shown = ''; this.slots = []; this.touched = false; this.loadedAt = 0;
     this.steam = new Steam(scene, 8); this.steam2 = new Steam(scene, 14); this.bits = new Bits(scene); this.marker = new Marker(scene); this.hands = new Hands(scene, this.goods, this.steam); this.hands.sip = () => sound.fx('sip'); this.hands.emptied = () => sound.fx('put');
-    this.field = new Field(this, vil.cells); this.fishing = new Fishing(this, vil.fishing); this.kitchen = new Kitchen(this, vil.hearth, vil.table); this.coffee = new Coffee(this, world.cart); this.home = new Home(this, vil.home); this.deco = new Deco(this, view);
+    this.field = new Field(this, vil.cells); this.fishing = new Fishing(this, vil.fishing); this.kitchen = new Kitchen(this, vil.hearth, vil.table); this.coffee = new Coffee(this, world.cart); this.home = new Home(this, vil.home); this.deco = new Deco(this, view); this.study = new Study(this); this.woodshop = new Woodshop(this,vil.woodlot,view);
     for (const s of world.seats) world.spots.push({ x: s.x, y: s.y - 0.4, z: s.z, r: 1.9, tx: s.x, tz: s.z, seat: s, label: () => 'すわって眺める', act: () => player.sit(s) });
     this.ui();
   }
 
   // ---- 記録 ------------------------------------------------------------------
-  snapshot() { return { v: 1, at: Date.now(), inv: this.inv, book: this.book, tips: this.tips, seed: this.field.seed, field: this.field.save(), ...(this.home.own ? { home: this.home.save() } : {}) }; } // 部屋は、さわったあとだけ残す
+  snapshot() { return { v: 1, at: Date.now(), inv: this.inv, book: this.book, tips: this.tips, seed: this.field.seed, field: this.field.save(), study: this.study.save(), woodshop: this.woodshop.save(), ...(this.home.own ? { home: this.home.save() } : {}) }; } // 部屋は、さわったあとだけ残す
   restore(s) {
-    if (!s || s.v !== 1) return false; const num = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => (CROPS[k] || FISH[k]) && v > 0)); this.inv = num(s.inv);
+    if (!s || s.v !== 1) return false; const num = o => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => (CROPS[k] || FISH[k] || Object.hasOwn(materials,k) || k==='timber') && Number.isSafeInteger(v) && v > 0)); this.inv = num(s.inv);
     this.book = { fish: { ...(s.book?.fish || {}) }, dish: { ...(s.book?.dish || {}) }, cup: s.book?.cup || 0 }; this.tips = { ...(s.tips || {}) }; this.field.seed = CROPS[s.seed] ? s.seed : 'turnip'; if (Array.isArray(s.field)) this.field.load(s.field); if (s.home) this.home.load(s.home);
-    this.field.grow(clamp((Date.now() - s.at) / 1000 / HOUR, 0, 24)); this.loadedAt = s.at; return true; // 留守のあいだも、村の 1 日ぶんまでは育つ
+    this.study.restore(s.study);
+    this.woodshop.restore(s.woodshop);
+    const elapsed=Number.isFinite(s.at)?clamp((Date.now()-s.at)/1000/HOUR,0,24):0;
+    this.grow(elapsed); this.loadedAt = s.at; return true; // 留守のあいだも、村の 1 日ぶんまでは育つ
   }
   load() { try { const s = JSON.parse(this.store.get('slow') || 'null'); if (s) this.restore(s); } catch { /* はじめから */ } if (!this.world.preview) this.cloud(); }
   /** claude.ai 上では、本人だけが読める場所にも控えを置き、別の端末でも続きから遊べるようにする */
@@ -89,7 +96,11 @@ export class Slow {
   }
   actions(cam) {
     if (!this.player.enabled || !$('sheet').hidden) return []; if (this.mode) return this.mode.actions(); const it = this.hands.item, H = this.hands, eat = !it ? null : H.kind === 'cup' ? (H.info.left > 0 ? { label: '押しているあいだ飲む', hold: v => { H.drink = v; } } : null) : { label: 'ひとくち食べる', fn: H.act > 0 || H.info.left <= 0 ? null : () => this.nibble() }; this.marker.on = false;
-    const sit = this.player.seat; if (sit) return sit.bed && !it ? this.home.bedActions() : [{ label: sit.bed ? '起きあがる' : '立ちあがる', fn: () => this.player.stand() }, eat]; if (H.busy) return [null, null];
+    const sit = this.player.seat; if(sit&&!it){
+      const desk=this.study.deskAtSeat(sit);
+      if(desk)return [this.study.action(desk),{label:'立ちあがる',fn:()=>this.player.stand()}];
+    }
+    if (sit) return sit.bed && !it ? this.home.bedActions() : [{ label: sit.bed ? '起きあがる' : '立ちあがる', fn: () => this.player.stand() }, eat]; if (H.busy) return [null, null];
     const s = this.near(cam); let a = null; if (s) { const l = s.label(); a = typeof l === 'string' ? { label: l, fn: s.act } : { label: l.text }; if (s.cell && a.fn) { const q = s.cell; this.marker.at(q.x, q.y + 0.075, q.z, q.ry, 0.84); } }
     let b = eat; if (!it) { const l = this.near(cam, true); if (l) { b = { label: l.label(), fn: l.act }; if (!a) { a = b; b = null; } } } return [a, b];
   }
@@ -99,8 +110,10 @@ export class Slow {
   ui() {
     this.btn = [$('act1'), $('act2')];
     this.btn.forEach((b, i) => {
-      b.addEventListener('pointerdown', e => { const a = this.slots[i]; if (a?.hold) { e.preventDefault(); b.setPointerCapture?.(e.pointerId); this.press(i, true); } }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => this.press(i, false));
-      b.addEventListener('click', () => { const a = this.slots[i]; if (a && !a.hold) this.press(i, true); }); b.addEventListener('contextmenu', e => e.preventDefault());
+      // 長押しの途中でボタンが次の操作に変わっても、離した指で決定しない。
+      let wasHold=false;
+      b.addEventListener('pointerdown', e => { const a = this.slots[i]; wasHold=!!a?.hold; if (wasHold) { e.preventDefault(); b.setPointerCapture?.(e.pointerId); this.press(i, true); } }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => this.press(i, false));
+      b.addEventListener('click', e => { if(wasHold&&e.detail>0)return; const a = this.slots[i]; if (a && !a.hold) this.press(i, true); }); b.addEventListener('contextmenu', e => e.preventDefault());
     });
     const typing = e => e.target.closest?.('input,select'), KEY = { KeyE: 0, KeyF: 1 };
     addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e) || !this.player.enabled) return; if (e.code in KEY) this.press(KEY[e.code], true); if (e.code === 'KeyB') $('bag').click(); if (e.key === 'Escape' && !$('sheet').hidden) this.close(); });
@@ -142,20 +155,21 @@ export class Slow {
   }
   showBook() {
     const sec = (t, ...c) => { const s = el('section'); s.append(el('h3', '', t), ...c); return s; }, cell = (id, a, b, known) => { const d = el('div', 'cell' + (known ? '' : ' unknown')), i = el('img'); i.src = this.goods.icons[id] || ''; i.alt = ''; d.append(i, el('strong', '', known ? a : 'まだ'), el('span', '', known ? b : '')); return d; }, grid = c => { const g = el('div', 'cells'); g.append(...c); return g; };
-    const ripe = this.field.cells.find(q => q.crop && q.g >= 1), inv = Object.keys({ ...CROPS, ...FISH }).filter(k => this.inv[k] > 0), dl = el('dl');
-    for (const [a, b] of [['わたしの家', '赤い屋根の家。ドアをあけて中へ。家の中では、家具や色を自由に変えられます'], ['畑', '赤い屋根の家のとなり、ひなた畑'], ['釣り', '池の桟橋、小川の石橋、南の浜'], ['料理', '荷車の家の前の焚き火と、わたしの家の台所'], ['コーヒー', 'ひだまり食堂のデッキと、わたしの家の棚']]) dl.append(el('dt', '', a), el('dd', '', b));
+    const ripe = this.field.cells.find(q => q.crop && q.g >= 1), inv = Object.keys({ ...CROPS, ...FISH, ...materials, timber }).filter(k => this.inv[k] > 0), dl = el('dl');
+    for (const [a, b] of [['わたしの家', '赤い屋根の家。ドアをあけて中へ。家の中では、家具や色を自由に変えられます'], ['書斎', '2階の書きもの机。花はバルコニーで育てて、キノコは池の南や畑のそばで採れます'], ['木工', '石橋を渡って木の小屋へ。川辺のリボンの木を切り、小屋の前の作業台で家具を作ります。家の「もようがえ」から「手作り」を選んで飾れます'], ['畑', '赤い屋根の家のとなり、ひなた畑'], ['釣り', '池の桟橋、小川の石橋、南の浜'], ['料理', '荷車の家の前の焚き火と、わたしの家の台所'], ['コーヒー', 'ひだまり食堂のデッキと、わたしの家の棚']]) dl.append(el('dt', '', a), el('dd', '', b));
     this.visits=el('section','residentPage');this.visitKey=null;this.residentPage();
-    this.open('book', 'かごと手帳', [sec('かご', inv.length ? grid(inv.map(k => cell(k, nameOf(k), `×${this.inv[k]}`, true))) : el('p', 'dim', ripe ? `からっぽです。畑の${CROPS[ripe.crop].name}が食べごろですよ` : 'からっぽです。畑や釣り場でとれたものが、ここに入ります')), this.visits, sec('できること', dl), sec('つくった料理', grid(Object.entries(DISHES).map(([k, d]) => cell(k, d.name, `${this.book.dish[k]} 回`, this.book.dish[k])).concat(cell('cup', 'コーヒー', `${this.book.cup} 杯`, this.book.cup)))), sec('であった魚', grid(Object.entries(FISH).map(([k, f]) => cell(k, f.name, `${this.book.fish[k]?.best} cm`, this.book.fish[k]))))]);
+    this.open('book', 'かごと手帳', [sec('かご', inv.length ? grid(inv.map(k => cell(k, nameOf(k), `×${this.inv[k]}`, true))) : el('p', 'dim', ripe ? `からっぽです。畑の${CROPS[ripe.crop].name}が食べごろですよ` : 'からっぽです。畑や釣り場でとれたものが、ここに入ります')), this.visits, this.study.pages.bookRow(), sec('できること', dl), sec('つくった料理', grid(Object.entries(DISHES).map(([k, d]) => cell(k, d.name, `${this.book.dish[k]} 回`, this.book.dish[k])).concat(cell('cup', 'コーヒー', `${this.book.cup} 杯`, this.book.cup)))), sec('であった魚', grid(Object.entries(FISH).map(([k, f]) => cell(k, f.name, `${this.book.fish[k]?.best} cm`, this.book.fish[k]))))]);
   }
 
   // ---- 進行 ------------------------------------------------------------------
+  grow(hours) { this.field.grow(hours); this.study.grow(hours); this.woodshop.grow(hours); }
   update(dt, t, cam, hours) {
-    this.acc += hours; if (this.acc > 0.004) { this.field.grow(this.acc); this.acc = 0; }
+    this.acc += hours; if (this.acc > 0.004) { this.grow(this.acc); this.acc = 0; }
     if (this.mode) this.mode.update(dt, t); this.deco.blink(dt); this.hands.update(dt, cam, this.player); this.steam.update(dt); this.steam2.update(dt); this.bits.update(dt); this.marker.update(dt);
     this.flying = this.flying.filter(f => { f.t += dt / 0.75; const u = smooth(0, 1, f.t), to = cam.localToWorld(new THREE.Vector3(0, -0.32, -0.5)); f.g.position.lerpVectors(f.from, to, u); f.g.position.y += Math.sin(Math.PI * u) * 0.35; f.g.rotation.y += dt * 5; f.g.scale.setScalar(1.25 * (1 - 0.7 * smooth(0.7, 1, f.t))); if (f.t >= 1) { this.scene.remove(f.g); return false; } return true; });
     const h = this.post.uHold, want = this.mode || this.hands.item || this.hands.tool ? 1 : 0; h.value += (want - h.value) * Math.min(1, dt * 5);
     this.home.update(dt, t, cam); if (this.home.inside && !this.tips.home && !this.mode) { this.tips.home = 1; this.say('ここは、あなたの家です。右上の「もようがえ」で、家具も色も好きなように変えられます'); this.dirty(); } const F = this.world.fire; if (F) this.sound.loop('fire', Math.max(clamp(1.15 - Math.hypot(F.x - this.player.pos.x, F.z - this.player.pos.z) / 9) ** 2, this.home.fire * 0.8));
-    this.residents.update(dt,t);
+    this.study.gardenView();this.residents.update(dt,t);
     if(this.kind==='book' && !$('sheet').hidden && t>=(this.visitTime||0)){
       this.visitTime=t+.5;this.residentPage();
     }

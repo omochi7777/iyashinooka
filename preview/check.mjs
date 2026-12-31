@@ -16,6 +16,11 @@ import { loadWalkers, stroll } from '../js/models/walkers.js';
 import { rng } from '../js/rand.js';
 import { installCollection } from '../js/models/collection.js';
 import { displayPieces } from '../js/models/cabinet.js';
+import { caps, flowerIds, inkIds, inks, combinations, icon } from '../js/botany.js';
+import * as workshop from '../js/models/study.js';
+import { woodcraft } from '../js/models/woodcraft.js';
+import { tools as woodTools, bundle } from '../js/models/lumber.js';
+import { Woodshop } from '../js/woodshop.js';
 
 globalThis.matchMedia = () => ({matches:false});
 const scene=new T.Scene(), mats=makeMaterials();
@@ -56,6 +61,58 @@ function make(id,build) {
   build(k);
   return checkGroup(k.build(mats,id));
 }
+
+// 木工。作業台で組み立てた部品を合わせると、家に置く完成品と同じ大きさになる。
+for(const [id,build] of Object.entries({...woodTools,bundle}))make(id,build);
+for(const [id,d] of Object.entries(woodcraft)){
+  assert.equal(CATALOG[id],d);
+  const colors=d.colors.map(pair=>pair[1]);
+  const whole=make(id,k=>d.build(k,colors)),parts=new T.Box3();
+  for(let i=0;i<3;i++)parts.union(make(id+i,k=>d.build(k,colors,i)));
+  assert(parts.equals(whole),id+' の組み立て');
+  const size=whole.getSize(new T.Vector3());
+  assert(size.x<d.size[0]+.01&&size.z<d.size[1]+.01&&size.y<d.size[2]+.01,id+' の置き場所');
+  if(d.seats)assert(Math.abs(d.seats[0][1]-whole.max.y)<.005);
+}
+// 古い記録、再生中の切り株と、収納・設置の往復。
+{
+  const items=new Map(),trees=Array.from({length:3},()=>({crown:new T.Group(),shoot:new T.Group()}));
+  const w=Object.assign(Object.create(Woodshop.prototype),{trees,c:{home:{items},dirty(){}}});
+  w.restore();
+  assert.equal(w.available('ghostWagon'),0);
+  assert(trees.every(t=>t.crown.visible&&!t.shoot.visible));
+  w.restore({made:{ghostWagon:1,cabinLight:-1},left:[6,0,3]});
+  w.grow(3);
+  assert.equal(w.available('cabinLight'),0);
+  assert(trees[0].shoot.visible&&!trees[0].crown.visible&&trees[2].crown.visible);
+  items.set(1,{k:'ghostWagon'});
+  w.restore(JSON.parse(JSON.stringify(w.save())));
+  assert.equal(w.available('ghostWagon'),0);
+  items.clear();
+  assert.equal(w.available('ghostWagon'),1);
+  w.grow(3);
+  assert(trees.every(t=>t.crown.visible&&!t.shoot.visible));
+}
+
+// 書斎。実験で見つかる六色と最初の一色のどれでも栞が作れる。
+assert.deepEqual(Object.values(caps).flatMap(c=>c.inks),inkIds.slice(1));
+assert.equal(new Set(combinations.map(icon)).size,21);
+flowerIds.forEach((id,i)=>{
+  make('box',k=>workshop.planter(k,i));
+  const stems=[];
+  make('plant',k=>workshop.stems(k,stems,id));
+  assert.equal(stems.length,7);
+  make('flower',k=>workshop.bouquet(k,id));
+  make('sprig',k=>workshop.pressedFlower(k,id));
+});
+for(const [id,cap] of Object.entries(caps)){
+  make('vessel',k=>workshop.apparatus(k,id,'#ffcd4b'));
+  for(const key of cap.inks)make('ink',k=>workshop.elixir(k,inks[key][1]));
+}
+for(const [,color] of Object.values(inks))make('bookmark',k=>workshop.bookmark(k,color));
+for(const lab of [false,true])make('study',k=>workshop.writingTable(k,lab));
+make('cover',workshop.pressLid);
+make('press',workshop.pressBase);
 
 const art=Object.entries(CATALOG).filter(([id,d])=>d.art||id==='storycase');
 assert.equal(art.filter(([,d])=>d.art&&d.cat).length,56);

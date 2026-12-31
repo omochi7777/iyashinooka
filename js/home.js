@@ -110,6 +110,12 @@ export class Home {
       if (D.light) { const [x, y, z, col, k, r] = D.light, a = v3(p.x + x * Math.cos(p.r) + z * Math.sin(p.r), p.y + y, p.z - x * Math.sin(p.r) + z * Math.cos(p.r)), L = { it, p: a, w: this.w(a.x, a.y, a.z), c: new THREE.Color(col), k, r, fire: D.use === 'fire', wob: D.flicker || ['candle', 'oillamp', 'lantern', 'woodstove'].includes(it.k), on: null }; this.lamps.push(L); const g = this.w(a.x, FLOOR[it.f], a.z); spot({ x: g.x, y: g.y, z: g.z, r: D.place === 'wall' || D.place === 'ceil' ? 1.1 : 1.45, tx: g.x, tz: g.z, lamp: !L.fire, label: () => (L.fire ? (this.want(L) ? 'ストーブの火を消す' : 'ストーブに火をつける') : this.want(L) ? 'あかりを消す' : 'あかりをつける'), act: () => { it.o = this.want(L) ? 0 : 1; this.own = true; c.sound.fx(L.fire ? 'match' : 'click'); c.dirty(); } }); }
       if (D.use === 'pet') spot({ x: q.x, y: this.w(0, FLOOR[it.f], 0).y, z: q.z, r: 1.15, tx: q.x, tz: q.z, bias: -0.2, label: () => 'なでる', act: () => { this.pet = 2.4; c.sound.fx('purr'); } });
       if (D.use === 'sleep') { const a = at(0, 0.52, -0.52), s = { x: a.x, y: a.y, z: a.z, y0: Y, yaw: ry + PI, eye: 0.26, pitch: 0.24, bed: it.i, name: D.name, home: true }, e = at(0, 0, 0.1); spot({ x: e.x, y: Y, z: e.z, r: 1.6, tx: e.x, tz: e.z, seat: s, bias: -0.1, label: () => 'ベッドに横になる', act: () => c.player.sit(s) }); }
+      if (it.k === 'desk') {
+        const front=at(0,0,.28);
+        spot({x:front.x,y:Y,z:front.z,r:1.58,tx:q.x,tz:q.z,bias:-.38,
+          label:()=>this.inside&&!c.hands.item&&c.study.action(it).label,
+          act:()=>c.study.action(it).fn()});
+      }
       if (D.use === 'cook') spot({ x: q.x, y: Y, z: q.z, r: 1.6, tx: q.x, tz: q.z, bias: -0.25, label: () => (c.hands.item ? null : '台所で料理をする'), act: () => c.pickDish(id => this.cook(it, id), true) });
       if (D.use === 'coffee') spot({ x: q.x, y: Y, z: q.z, r: 1.6, tx: q.x, tz: q.z, bias: -0.25, label: () => (c.hands.item ? null : 'コーヒーを淹れる'), act: () => this.brew(it) });
     }
@@ -142,6 +148,11 @@ export class Home {
         C[n++].set(.27,.217,.137);
       }
     }
+    const desk=this.c.study?.taskLight;
+    if(desk&&n<P.length){
+      P[n].set(desk.x,desk.y,desk.z,1.25);
+      C[n++].set(.305,.268,.206);
+    }
     U.uLitN.value = n;
     const s = U.uSunDir.value, q = U.uSunCol.value, B = U.uBounce.value, sum = [0, 0], d = this._d ||= v3(); d.copy(s).applyAxisAngle(UP, -this.f.ry); for (const w of this.win) sum[w.f] += w.a * Math.max(0, -d.dot(w.d)); for (const f of [0, 1]) B[f].set(q.x * 1.05, q.y * 0.92, q.z * 0.74).multiplyScalar(sum[f] * 0.042);
   }
@@ -167,7 +178,7 @@ export class Home {
 
   bedActions() { if (this.nap) return []; return [{ label: '起きあがる', fn: () => this.c.player.stand() }, { label: '朝まで眠る', fn: () => { this.nap = 0.001; this.c.sound.fx('sleep'); } }]; }
   sleeping(dt) {
-    if (!this.nap) return; const a = this.nap, b = this.nap = a + dt, F = this.c.post.mFinal.uniforms.uFade, C = this.c.clock; if (a < 2.4 && b >= 2.4) { const h = (30.7 - C.hour) % 24; C.hour = 6.7; this.c.residents.nextDay(); this.c.field.grow(h); this.c.dirty(); }
+    if (!this.nap) return; const a = this.nap, b = this.nap = a + dt, F = this.c.post.mFinal.uniforms.uFade, C = this.c.clock; if (a < 2.4 && b >= 2.4) { const h = (30.7 - C.hour) % 24; C.hour = 6.7; this.c.residents.nextDay(); this.c.grow(h); this.c.dirty(); }
     F.value = b < 2.4 ? 1 - smooth(0, 2.0, b) : smooth(3.2, 6.0, b); if (b > 6.2) { this.nap = 0; F.value = 1; }
   }
 

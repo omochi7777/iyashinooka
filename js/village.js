@@ -1,6 +1,7 @@
 // 村の組み立て。5 軒の家と、橋・桟橋・道ばたの小物
 import * as THREE from '../vendor/three/three.module.min.js';
 import { Kit } from './kit.js';
+import { buildWoodlot } from './models/lumber.js';
 import { Flora } from './flora.js';
 import { rng, clamp } from './rand.js';
 import { SITES, POND, BRIDGE, PIER, JETTY, HEARTH, PATHS, waterSD, coastDist, goldenMask, polyDist } from './layout.js';
@@ -409,6 +410,7 @@ export function buildVillage(scene, world, mats, quality) {
   for (const [x, z, h, c] of [[1.0, 11.9, 0.55, '#d8432c'], [0.55, 12.25, 0.34, '#e0752e'], [-11.6, -19.0, 1.15, '#e0752e'], [-10.6, -18.4, 0.7, '#d98a55'], [-12.4, 21.6, 1.3, '#d8432c'], [-11.3, 22.3, 0.8, '#e6a07a'], [9.6, 17.6, 0.9, '#d8432c'], [10.4, 18.1, 0.5, '#d8432c'], [22.6, -3.4, 1.0, '#e0752e']]) flora.shroom(x, z, h, c);
   for (const [x, z] of [[-10.5, 9.8], [-16.0, 21.9], [10.6, 8.7], [-14.6, -5.2], [3.6, -12.0], [-23.4, 7.4], [18.6, -8.8], [1.6, 24.6]]) { for (let i = 0; i < 6; i++) flora.shroom(x + r.range(-0.7, 0.7), z + r.range(-0.6, 0.6), r.range(0.16, 0.5), r.pick(['#5f8fd8', '#6fb0dc', '#7a86d6']), { glow: true, dots: 5, w: 0.42 }); const p = new THREE.Vector3(x, H(x, z) + 0.3, z); T.lamp(p, '#5fa8ff', 0.34, 1.9); world.halos.push({ p, s: 1.1, c: '#6fb4ff' }); }
 
+  out.woodlot = buildWoodlot(scene, world, mats, flora, sign);
   scene.add(k.build(mats, 'props')); scene.add(fk.build(mats, 'flora'));
   flora.build(scene);
   for (const s of Object.values(SITES)) world.places.push({ name: s.name, x: s.x, z: s.z, r: s.r + 5 });
