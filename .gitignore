@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+__pycache__/
+
+# 制作用に参照した画像はローカルに保管
+/image/13555.jpg
+/image/13556.jpg
+/image/13567.jpg
+/image/13573.jpg
+/image/13592.jpg
+/image/13594.jpg

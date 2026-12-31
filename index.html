@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>こもれび村</title>
+<meta name="claude:search" content="こもれび村 is a relaxing first-person walking game set in one miniature diorama village on a small island. A cozy slow-life game with no battles: grow vegetables in a small field, fish from a pier, a stone bridge or the beach, cook over a campfire, brew hand-drip coffee and carry the cup to any bench. Change the time of day to watch sunlight, lanterns and clear water. Soft clay-and-felt toy-like 3D graphics, in Japanese.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kiwi+Maru:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="こもれび村の風景。WASD または矢印キーで歩き、ドラッグで見まわします"></canvas>
+
+<main id="title">
+  <h1>こもれび村</h1>
+  <p>うさぎの目線で歩く、手のひらの箱庭。</p>
+  <button id="start">村をあるく</button>
+  <div id="load"><div id="bar" aria-hidden="true"></div><p id="loading" role="status">村を組み立てています</p></div>
+</main>
+
+<div id="hud" inert>
+  <div id="place" role="status"></div>
+  <nav>
+    <button id="decoBtn" class="round" title="もようがえ (R)"><svg viewBox="0 0 24 24"><path class="w" d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3.2 12.2a1.9 1.9 0 0 1 3.6.8v1.5h10.4V13a1.9 1.9 0 0 1 3.6-.8c.4.7.2 1.4-.3 2.2V18H3.5v-3.6c-.5-.8-.7-1.5-.3-2.2zM6 18v1.8M18 18v1.8"/></svg><span>もようがえ</span></button>
+    <button id="bag" class="round" aria-label="かごと手帳" title="かごと手帳"><svg viewBox="0 0 24 24"><path class="w" d="M3.5 10.5h17l-1.8 8.2a1.6 1.6 0 0 1-1.6 1.3H6.9a1.6 1.6 0 0 1-1.6-1.3zM6.5 10.5C7 6.4 9.2 4 12 4s5 2.4 5.5 6.5M9.3 13.6v3.4M12 13.6v3.4M14.7 13.6v3.4"/></svg></button>
+    <button id="mute" class="round" aria-label="音を消す" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.6L12.5 19V5L7.6 9.5z"/><path class="w" d="M16 8.6a5 5 0 0 1 0 6.8M18.6 6a8.6 8.6 0 0 1 0 12"/><path class="x" d="m16 9.5 5 5m0-5-5 5"/></svg></button>
+    <button id="menu" class="round" aria-label="時刻と設定" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path class="w" d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8"/></svg></button>
+  </nav>
+  <section id="panel" aria-label="時刻と設定" hidden>
+    <header><h2>時刻 <output id="clock">16:54</output></h2><button id="close" aria-label="閉じる"><svg viewBox="0 0 24 24"><path class="w" d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <input id="hour" type="range" min="0" max="24" step="0.05" aria-label="時刻">
+    <div class="row four"><button data-hour="7.3">朝</button><button data-hour="12.5">昼</button><button data-hour="17.6">夕</button><button data-hour="21.5">夜</button></div>
+    <label class="sw"><input id="flow" type="checkbox"><span>時間をゆっくり進める</span></label>
+    <label class="sw"><input id="blur" type="checkbox"><span>ミニチュア写真のようなボケ</span></label>
+    <div id="audioMix" role="group" aria-label="音量">
+      <h2>音量</h2>
+      <label>オルゴール<input aria-label="オルゴールの音量" type="range" min="0" max="100" value="80" data-level="music"><output>80</output></label>
+      <label>環境音<input aria-label="環境音の音量" type="range" min="0" max="100" value="80" data-level="nature"><output>80</output></label>
+      <label>操作音<input aria-label="操作音の音量" type="range" min="0" max="100" value="80" data-level="action"><output>80</output></label>
+    </div>
+    <h2>画質</h2>
+    <div class="row three" role="radiogroup" aria-label="画質">
+      <label><input type="radio" name="quality" value="low"><span>軽い</span></label><label><input type="radio" name="quality" value="mid"><span>標準</span></label><label><input type="radio" name="quality" value="high"><span>きれい</span></label>
+    </div>
+    <p class="note">画質を変えると村を組み立てなおします。</p>
+    <div class="claude"><claude-share></claude-share><claude-comment></claude-comment></div>
+  </section>
+  <div id="got" role="status"></div>
+  <div id="card" role="status"></div>
+  <section id="sheet" role="dialog" tabindex="-1" aria-labelledby="sheetTitle" hidden>
+    <header><h2 id="sheetTitle"></h2><button id="sheetClose" aria-label="閉じる"><svg viewBox="0 0 24 24"><path class="w" d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <div id="sheetBody"></div>
+  </section>
+  <div id="foot">
+    <p id="say" role="status"></p>
+    <div id="acts"><button id="act1" hidden><span></span><kbd>E</kbd></button><button id="act2" hidden><span></span><kbd>F</kbd></button></div>
+  </div>
+  <div id="deco" hidden>
+    <div class="dtop">
+      <div class="seg" role="group" aria-label="階"><button data-floor="0">1階</button><button data-floor="1">2階</button></div>
+      <button id="dUndo">ひとつ戻す</button><button id="dWide" hidden>全体</button><button id="dDone" class="pri">おわる</button>
+    </div>
+    <div class="dbot">
+      <p id="dHint"></p>
+      <div id="dPaint" hidden></div>
+      <div id="dMain" class="bar"><button id="dAdd" class="pri">家具と小物</button><button id="dRoom" aria-expanded="false" aria-controls="dPaint">かべとゆか</button><button id="dReset">最初の配置</button></div>
+      <div id="dItem" class="bar" hidden><div class="dn"><strong id="dName"></strong><button id="dNone" aria-label="選ぶのをやめる"><svg viewBox="0 0 24 24"><path class="w" d="m6 6 12 12M18 6 6 18"/></svg></button></div><button id="dTurn">回す</button><button id="dFocus" hidden>棚に寄る</button><button id="dMount" hidden>壁に掛ける</button><button id="dColor" aria-expanded="false" aria-controls="dPaint">色</button><button id="dCopy">もうひとつ</button><button id="dAway">しまう</button></div>
+    </div>
+  </div>
+  <div id="hint">
+    <p class="pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>歩く<i></i>マウスで見まわす<i></i><kbd>E</kbd>その場でできること</p>
+    <p class="sp">左側で歩く<i></i>右側で見まわす</p>
+  </div>
+  <div id="stick" aria-hidden="true"><b></b></div>
+</div>
+<noscript>このゲームには JavaScript が必要です。</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
